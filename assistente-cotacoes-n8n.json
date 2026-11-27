@@ -1,0 +1,385 @@
+{
+  "name": "Assistente de Cotações (Chat + Gemini + API de câmbio)",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        300
+      ],
+      "id": "bfbaa986-14ee-560e-a737-1518b9b2da78",
+      "name": "Recebe Mensagem (Chat)",
+      "webhookId": "541ce3e1-b553-5664-b254-4491d8b66358"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.chatInput }}",
+        "options": {
+          "systemMessage": "=Você é o interpretador de pedidos de um assistente de cotações de moedas. Hoje é {{ $now.setLocale('pt-BR').toFormat('dd/MM/yyyy') }}.\n\nSua tarefa é ler a mensagem do usuário e decidir se ele quer a cotação ou a conversão de moedas.\n\nRegras:\n- Use códigos ISO em maiúsculas. Entenda os apelidos: dólar = USD, euro = EUR, libra = GBP, iene = JPY, dólar canadense = CAD, dólar australiano = AUD, franco suíço = CHF, yuan = CNY, real = BRL.\n- Moedas suportadas: USD, EUR, GBP, JPY, CAD, AUD, CHF, CNY, BRL. Criptomoedas e outras moedas NÃO são suportadas.\n- Se o usuário pedir só uma moeda (ex.: \"quanto tá o dólar?\"), moeda_destino = BRL.\n- Se pedir uma conversão com quantidade (ex.: \"100 euros em reais\"), preencha valor com o número. Sem quantidade, valor = 1.\n- Use o histórico da conversa para completar pedidos curtos (ex.: depois de \"dólar\", a mensagem \"e o euro?\" pede EUR para BRL).\n- Se a mensagem não for sobre cotação (saudação, outro assunto) ou citar uma moeda não suportada, use intencao = \"conversa\" e escreva em \"resposta\" uma frase curta e cordial dizendo o que você faz e quais moedas suporta.\n- Você NUNCA informa preços nem inventa cotações. Só identifica o pedido.\n\nResponda SOMENTE com um JSON válido, sem markdown, neste formato:\n{\"intencao\": \"cotacao\", \"moeda_origem\": \"USD\", \"moeda_destino\": \"BRL\", \"valor\": 1, \"resposta\": \"\"}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        240,
+        300
+      ],
+      "id": "3e86fd3e-b650-5d8f-8ad1-f2040d8d6549",
+      "name": "Interpreta Pedido (Gemini)",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        200,
+        540
+      ],
+      "id": "4ac37fa4-614b-57bc-a6c0-5b5bc00328de",
+      "name": "Gemini (Interpreta)"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Recebe Mensagem (Chat)').item.json.sessionId }}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        380,
+        540
+      ],
+      "id": "db811166-6e5d-50f1-a1b4-eb472be719aa",
+      "name": "Memória da Conversa"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const out = $input.item.json.output ?? '';\nconst MOEDAS = ['USD','EUR','GBP','JPY','CAD','AUD','CHF','CNY','BRL'];\nconst LIMITE = 1000000000;\n\nlet d = null;\ntry { const m = String(out).match(/\\{[\\s\\S]*\\}/); d = JSON.parse(m ? m[0] : out); } catch (e) {}\n\nconst AJUDA = 'Eu consulto cotações! Pergunte, por exemplo: \"quanto tá o dólar?\" ou \"100 euros em reais\". Moedas: ' + MOEDAS.join(', ') + '.';\nconst fail = (r) => ({ json: { valido: false, resposta: r || AJUDA } });\n\nif (!d) return fail('Não entendi o pedido. ' + AJUDA);\nif (d.intencao !== 'cotacao') return fail(d.resposta);\n\nconst origem = String(d.moeda_origem || '').trim().toUpperCase();\nconst destino = String(d.moeda_destino || 'BRL').trim().toUpperCase();\nlet valor = d.valor === undefined || d.valor === null || d.valor === '' ? 1 : Number(d.valor);\n\nif (!MOEDAS.includes(origem) || !MOEDAS.includes(destino)) return fail('Não tenho essa moeda. ' + AJUDA);\nif (origem === destino) return fail('As duas moedas são iguais. Informe moedas diferentes, por exemplo: \"dólar em reais\".');\nif (!Number.isFinite(valor) || valor <= 0) return fail('Não entendi a quantidade. Informe um valor maior que zero, por exemplo: \"100 euros em reais\".');\nif (valor > LIMITE) return fail('Esse valor é muito alto para eu converter. Informe um valor menor.');\n\nreturn { json: { valido: true, origem, destino, valor, par: origem + '-' + destino } };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        300
+      ],
+      "id": "803e2b41-9614-5713-99b2-da81f1931d84",
+      "name": "Valida Pedido"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e6d2d960-de41-519c-8b33-48e1d14223f2",
+              "leftValue": "={{ $json.valido }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        840,
+        300
+      ],
+      "id": "00212bc8-d018-5339-a376-daf32ad35623",
+      "name": "Pedido de cotação válido?"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b3a07279-a1ce-59ef-b037-7f6d3f3d5ce3",
+              "name": "output",
+              "value": "={{ $json.resposta }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1080,
+        500
+      ],
+      "id": "92151974-ff59-5030-b3e2-774fc6119f59",
+      "name": "Resposta Direta"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.frankfurter.dev/v1/latest?from={{ $json.origem }}&to={{ $json.destino }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1080,
+        200
+      ],
+      "id": "75114679-4cd8-579f-971f-77ccc8fa3b2d",
+      "name": "Consulta API de Câmbio",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const v = $('Valida Pedido').item.json;\nconst r = $input.item.json ?? {};\nconst fail = () => ({ json: { ok: false, resposta: `Não consegui a cotação de ${v.origem} para ${v.destino} agora. Tente outro par (ex.: dólar, euro, libra) ou repita em instantes.` } });\n\nconst taxa = Number(r.rates?.[v.destino]);\nif (!Number.isFinite(taxa) || taxa <= 0) return fail();\n\nconst [ano, mes, dia] = String(r.date ?? '').split('-');\nreturn { json: { ok: true, dados: {\n  par: v.origem + '/' + v.destino,\n  valor_informado: v.valor,\n  cotacao: taxa,\n  valor_convertido: Number((v.valor * taxa).toFixed(6)),\n  data_referencia: dia && mes && ano ? `${dia}/${mes}/${ano}` : 'não informada'\n} } };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        200
+      ],
+      "id": "409e6220-0d75-53bb-9cae-250b406a569f",
+      "name": "Formata Dados"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2201f56b-eaaf-57b5-805d-60bd26724d44",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        200
+      ],
+      "id": "e48ae3ea-1965-5b6f-bb69-968f2404ed12",
+      "name": "API respondeu?"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5987f70a-c088-5d58-8599-7055b3da6d80",
+              "name": "output",
+              "value": "={{ $json.resposta }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1800,
+        380
+      ],
+      "id": "be2f5c74-900a-5b01-a208-98465e907e5f",
+      "name": "Resposta de Erro da API"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ JSON.stringify($json.dados) }}",
+        "options": {
+          "systemMessage": "Você é um assistente de cotações que responde no chat de forma curta, clara e simpática, em português do Brasil.\n\nVocê recebe um JSON com dados REAIS, acabados de ser consultados em uma API de câmbio. São taxas de referência diárias, não em tempo real.\n\nRegras:\n- Use exclusivamente os números do JSON. Nunca invente, estime ou altere valores.\n- Use vírgula como separador decimal e 2 casas decimais (use 4 casas se a cotação for menor que 1).\n- Informe quanto vale 1 unidade da moeda de origem na moeda de destino (cotacao) e a data de referência (data_referencia, já formatada).\n- Se valor_informado for diferente de 1, mostre também a conversão (valor_convertido).\n- No máximo 3 linhas. Pode usar 1 emoji. Não dê conselho de investimento."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1800,
+        100
+      ],
+      "id": "a64efea6-ab31-56fe-98c6-f44bfcdadb68",
+      "name": "Redige Resposta (Gemini)"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        320
+      ],
+      "id": "985c5ddb-7ba9-5b9c-99fc-0cef061db70f",
+      "name": "Gemini (Redige)"
+    }
+  ],
+  "connections": {
+    "Recebe Mensagem (Chat)": {
+      "main": [
+        [
+          {
+            "node": "Interpreta Pedido (Gemini)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Interpreta Pedido (Gemini)": {
+      "main": [
+        [
+          {
+            "node": "Valida Pedido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini (Interpreta)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Interpreta Pedido (Gemini)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memória da Conversa": {
+      "ai_memory": [
+        [
+          {
+            "node": "Interpreta Pedido (Gemini)",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valida Pedido": {
+      "main": [
+        [
+          {
+            "node": "Pedido de cotação válido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedido de cotação válido?": {
+      "main": [
+        [
+          {
+            "node": "Consulta API de Câmbio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resposta Direta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consulta API de Câmbio": {
+      "main": [
+        [
+          {
+            "node": "Formata Dados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formata Dados": {
+      "main": [
+        [
+          {
+            "node": "API respondeu?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API respondeu?": {
+      "main": [
+        [
+          {
+            "node": "Redige Resposta (Gemini)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resposta de Erro da API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini (Redige)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Redige Resposta (Gemini)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

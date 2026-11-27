@@ -1,0 +1,50 @@
+
+[1] Estrutura
+  PASS  nomes únicos
+  PASS  ids únicos
+  PASS  conexões apontam para nós existentes
+  PASS  nenhum nó órfão
+  PASS  1 gatilho (Chat Trigger)
+  PASS  cada agente tem modelo conectado
+  PASS  IFs têm 2 saídas conectadas
+  PASS  sem credenciais/chaves no JSON
+  PASS  API sem chave (Frankfurter) com origem/destino dinâmicos
+
+[2] Prompts
+  PASS  exemplo de JSON do prompt é válido
+  PASS  prompt lista as 9 moedas suportadas
+  PASS  prompt avisa que cripto não é suportada
+  PASS  prompt proíbe inventar cotação
+  PASS  prompt de redação proíbe inventar números
+
+[3] Nó "Valida Pedido"
+  PASS  dólar → USD-BRL válido
+  PASS  minúsculas normalizadas + valor 100
+  PASS  destino ausente vira BRL; valor ausente vira 1
+  PASS  JSON dentro de markdown é extraído
+  PASS  conversa devolve a resposta do LLM
+  PASS  conversa sem resposta usa mensagem de ajuda
+  PASS  texto fora de JSON → ajuda
+  PASS  saída vazia → ajuda
+  PASS  bitcoin (cripto) recusado
+  PASS  moeda não suportada recusada
+  PASS  moedas iguais recusadas
+  PASS  valor 0 recusado
+  PASS  valor negativo recusado
+  PASS  valor não numérico recusado
+  PASS  valor acima do limite recusado
+  PASS  injeção no par (ex.: "USD/../x") recusada pela lista de moedas
+
+[4] Nó "Formata Dados" (resposta da API Frankfurter)
+  PASS  resposta válida → ok com a cotação
+  PASS  data de referência formatada dd/MM/aaaa
+  PASS  conversão 100 × 5,9013 = 590,13
+  PASS  conversão sem erro de ponto flutuante (0,1 × 5,9013)
+  PASS  erro da API (par inexistente) → ok=false com mensagem
+  PASS  resposta vazia → ok=false
+  PASS  erro de rede (campo error) → ok=false
+  PASS  cotação zero → ok=false
+  PASS  moeda de destino ausente na resposta → ok=false
+  PASS  sem data na resposta → "não informada"
+
+Resultado: 40 passaram, 0 falharam
