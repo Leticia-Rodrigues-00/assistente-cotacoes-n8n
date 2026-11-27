@@ -1,8 +1,8 @@
 # Assistente de Cotações com IA — n8n + Gemini + API de Câmbio
 
 **Projeto Final — Geração Tech 4.0 · IA Generativa**  
-**Aluna:** [SEU NOME COMPLETO]  
-**Repositório do projeto:** [LINK DO SEU GITHUB]  
+**Aluna:** Letícia Clara Dutra Rodrigues  
+**Repositório do projeto:** https://github.com/Leticia-Rodrigues-00/assistente-cotacoes-n8n  
 **Vídeo de demonstração:** https://drive.google.com/file/d/1KpYLWtxZsVAStKDPHy4lXWBXZuXw6A0c/view?usp=sharing  
 **Tema escolhido:** 2 — Chat/Assistente com conexão a API externa
 
@@ -28,7 +28,7 @@ Regras fixas não entendem "e o euro?" depois de uma pergunta sobre dólar, nem 
 
 ## 2. Arquitetura da Solução
 
-![Arquitetura do fluxo](imagens/arquitetura_fluxo.png)
+![Arquitetura do fluxo](arquitetura_fluxo.png)
 
 ### 2.1 Fluxo de dados
 1. A pessoa escreve no chat do n8n (**Recebe Mensagem (Chat)**).
@@ -119,14 +119,14 @@ Regras:
 
 ### 3.3 Exemplos de entrada e saída
 
-> Os exemplos mostram o comportamento esperado. A validação (nós "Valida Pedido" e "Formata Dados") foi testada automaticamente; o texto final depende da resposta real do Gemini e da cotação do dia. [Troque pelos seus prints reais depois de rodar.]
+> O Exemplo 1 é o resultado **real** obtido no n8n (27/11/2026), mostrado no vídeo. Os demais mostram o comportamento esperado conforme o prompt e as regras de validação, que também foram testadas automaticamente (seção 5); o texto exato depende da resposta do Gemini e da cotação do dia.
 
-**Exemplo 1: cotação simples**
+**Exemplo 1: cotação simples (resultado real)**
 ```
 Usuário:      quanto tá o dólar?
 Prompt 1 →    {"intencao": "cotacao", "moeda_origem": "USD", "moeda_destino": "BRL", "valor": 1, "resposta": ""}
-API →         {"amount":1.0,"base":"USD","date":"2026-11-25","rates":{"BRL":5.9013}}
-Resposta:     💵 1 dólar vale R$ 5,90 (taxa de referência de 25/11/2026).
+API →         taxa de referência USD→BRL, data 26/11/2026
+Resposta:     1 USD vale 5,77 BRL na cotação de 26/11/2026.
 ```
 
 **Exemplo 2: conversão com valor**
@@ -214,7 +214,7 @@ return { json: { ok: true, dados: {
 
 Detalhes em `GUIA_N8N_CLOUD.md`. Resumo:
 1. Criar uma conta de teste no **n8n Cloud** (n8n.io), que roda no navegador.
-2. Importar `workflow/assistente-cotacoes-n8n.json`.
+2. Importar `assistente-cotacoes-n8n.json`.
 3. Criar a credencial do **Google Gemini** (chave gratuita do Google AI Studio) e selecioná-la nos dois nós "Gemini".
 4. Clicar em **Open chat** e perguntar, por exemplo, "quanto tá o dólar?".
 
@@ -222,16 +222,16 @@ Detalhes em `GUIA_N8N_CLOUD.md`. Resumo:
 
 ## 5. Testes
 
-O script `testes/testar_cotacoes.js` carrega o JSON exportado e executa, sem precisar de n8n, Gemini ou internet:
+O script `testar_cotacoes.js` carrega o JSON exportado e executa, sem precisar de n8n, Gemini ou internet:
 - **Estrutura:** nós e IDs únicos, conexões válidas, nenhum nó órfão, cada agente com modelo, IFs com duas saídas, nenhuma chave no arquivo.
 - **Prompts:** o exemplo de JSON do prompt é válido, as 9 moedas estão listadas, o aviso sobre criptomoedas e as regras anti-invenção estão presentes.
 - **Valida Pedido:** 16 cenários (cotação, minúsculas, valores padrão, JSON dentro de markdown, conversa, moeda inválida, moedas iguais, valor zero/negativo/texto/muito alto, tentativa de alterar a URL).
 - **Formata Dados:** 10 cenários com respostas simuladas da API Frankfurter (sucesso, data, conversão, precisão decimal, par inexistente, resposta vazia, erro de rede, cotação zero, moeda ausente, sem data).
 
-**Resultado: 40 testes, 40 aprovados** (`testes/resultado_testes.txt`).
+**Resultado: 40 testes, 40 aprovados** (`resultado_testes.txt`).
 
 ```bash
-node testes/testar_cotacoes.js workflow/assistente-cotacoes-n8n.json
+node testar_cotacoes.js assistente-cotacoes-n8n.json
 ```
 
 **Não coberto pelos testes automáticos:** a resposta real do Gemini e da Frankfurter. Isso é verificado na demonstração em vídeo.
@@ -249,6 +249,6 @@ node testes/testar_cotacoes.js workflow/assistente-cotacoes-n8n.json
 | Item do manual | Arquivo |
 |---|---|
 | Documentação | `DOCUMENTACAO.pdf` / `DOCUMENTACAO.md` |
-| Export do workflow n8n | `workflow/assistente-cotacoes-n8n.json` |
+| Export do workflow n8n | `assistente-cotacoes-n8n.json` |
 | Vídeo ou prints | https://drive.google.com/file/d/1KpYLWtxZsVAStKDPHy4lXWBXZuXw6A0c/view?usp=sharing (roteiro em `ROTEIRO_VIDEO.md`) |
-| Testes | `testes/testar_cotacoes.js`, `testes/resultado_testes.txt` |
+| Testes | `testar_cotacoes.js`, `resultado_testes.txt` |
